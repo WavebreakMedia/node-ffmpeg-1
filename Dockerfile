@@ -1,4 +1,4 @@
-FROM node:16-bullseye
+FROM node:24-bullseye
 
 RUN apt-get update && apt-get install -yq --no-install-recommends \
         build-essential \
@@ -38,3 +38,23 @@ WORKDIR /GraphicsMagick
 RUN ./configure && \
     make install
 WORKDIR /
+
+
+RUN \
+        DIR=/tmp/libraw && \
+        mkdir -p ${DIR} && \
+        cd ${DIR} && \
+        curl -o LibRaw-0.21.2.tar.gz https://www.libraw.org/data/LibRaw-0.21.2.tar.gz && \
+        tar xzvf LibRaw-0.21.2.tar.gz && \
+        cd LibRaw-0.21.2 && \
+        autoreconf -fiv && \
+        ./configure --prefix=/usr    \
+        --enable-jpeg    \
+        --enable-jasper  \
+        --enable-lcms    \
+        --disable-static \
+        --docdir=/usr/share/doc/libraw-0.21.2 && \
+        make && \
+        make install && \
+        ldconfig && \
+        rm -rf ${DIR}
