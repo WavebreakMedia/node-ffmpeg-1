@@ -9,7 +9,6 @@ RUN apt-get update && apt-get install -yq --no-install-recommends \
         libkrb5-dev \
         libcairo2-dev \
         git \
-        libgconf-2-4 \
         apt-transport-https \
         wget \
         gnupg \
