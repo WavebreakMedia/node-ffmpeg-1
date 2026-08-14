@@ -15,11 +15,14 @@ RUN apt-get update && apt-get install -yq --no-install-recommends \
     ffmpeg \
     webp
 
-# Download and extract ImageMagick to a fixed directory name
-RUN wget https://imagemagick.org/archive/ImageMagick.tar.xz && \
+# Download and extract ImageMagick to a fixed directory name.
+# Pinned release from GitHub: imagemagick.org/archive no longer serves the
+# unversioned ImageMagick.tar.xz (the site moved to GitHub Pages and the URL 404s).
+ARG IMAGEMAGICK_VERSION=7.1.2-29
+RUN wget https://github.com/ImageMagick/ImageMagick/releases/download/${IMAGEMAGICK_VERSION}/ImageMagick-${IMAGEMAGICK_VERSION}.tar.xz && \
     mkdir ImageMagick && \
-    tar --strip-components=1 -C ImageMagick -axvf ImageMagick.tar.xz && \
-    rm ImageMagick.tar.xz
+    tar --strip-components=1 -C ImageMagick -axvf ImageMagick-${IMAGEMAGICK_VERSION}.tar.xz && \
+    rm ImageMagick-${IMAGEMAGICK_VERSION}.tar.xz
 
 WORKDIR /ImageMagick
 RUN ./configure --with-modules && \
@@ -27,11 +30,16 @@ RUN ./configure --with-modules && \
     ldconfig /usr/local/lib
 WORKDIR /
 
-# Download and extract GraphicsMagick to a fixed directory name
-RUN wget ftp://ftp.icm.edu.pl/pub/unix/graphics/GraphicsMagick/GraphicsMagick-LATEST.tar.gz && \
+# Download and extract GraphicsMagick to a fixed directory name.
+# Pinned release from SourceForge: the ftp.icm.edu.pl mirror's
+# GraphicsMagick-LATEST.tar.gz has been frozen at a Dec-2020 snapshot.
+# -O is required because SourceForge redirects to a mirror URL with query params.
+ARG GRAPHICSMAGICK_VERSION=1.3.48
+RUN wget -O GraphicsMagick-${GRAPHICSMAGICK_VERSION}.tar.xz \
+        "https://downloads.sourceforge.net/graphicsmagick/GraphicsMagick-${GRAPHICSMAGICK_VERSION}.tar.xz" && \
     mkdir GraphicsMagick && \
-    tar --strip-components=1 -C GraphicsMagick -xzvf GraphicsMagick-LATEST.tar.gz && \
-    rm GraphicsMagick-LATEST.tar.gz
+    tar --strip-components=1 -C GraphicsMagick -axvf GraphicsMagick-${GRAPHICSMAGICK_VERSION}.tar.xz && \
+    rm GraphicsMagick-${GRAPHICSMAGICK_VERSION}.tar.xz
 
 WORKDIR /GraphicsMagick
 RUN ./configure && \
