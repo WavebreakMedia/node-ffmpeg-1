@@ -55,6 +55,18 @@ RUN apt-get update && apt-get install -yq --no-install-recommends \
     echo "${FFMPEG_SHA256}  ffmpeg-${FFMPEG_VERSION}.tar.xz" | sha256sum -c - && \
     tar xJf ffmpeg-${FFMPEG_VERSION}.tar.xz && \
     cd ffmpeg-${FFMPEG_VERSION} && \
+    # Patch: accept ProRes RAW frames stored in padded samples. Some cameras (DJI Ronin 4D) pad \
+    # every frame to a 512-byte boundary, so the size written in the frame is smaller than the \
+    # MOV sample that holds it. FFmpeg 9.1 requires the two to be equal: its parser drops every \
+    # other frame (1 of 522 frames read from such a clip) and its decoder rejects them. Both \
+    # checks become "the frame must fit in the packet". Each grep fails the build if a new \
+    # FFmpeg version no longer has the line, so the patch can never silently stop applying. \
+    grep -qF 'if (bytestream2_get_be32(&gb) != buf_size) /* Packet size */' libavcodec/prores_raw_parser.c && \
+    sed -i 's|if (bytestream2_get_be32(&gb) != buf_size) /\* Packet size \*/|if (bytestream2_get_be32(\&gb) > buf_size) /* Packet size (the sample can be padded) */|' libavcodec/prores_raw_parser.c && \
+    grep -qF 'if (bytestream2_get_be32(&gb) > buf_size)' libavcodec/prores_raw_parser.c && \
+    grep -qF 'if (bytestream2_get_be32(&gb) != avpkt->size)' libavcodec/prores_raw.c && \
+    sed -i 's|if (bytestream2_get_be32(&gb) != avpkt->size)|if (bytestream2_get_be32(\&gb) > avpkt->size)|' libavcodec/prores_raw.c && \
+    grep -qF 'if (bytestream2_get_be32(&gb) > avpkt->size)' libavcodec/prores_raw.c && \
     ./configure --prefix=/usr/local \
     --enable-gpl \
     --enable-version3 \
