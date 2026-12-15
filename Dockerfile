@@ -1,4 +1,4 @@
-FROM node:24-trixie
+FROM node:26-trixie
 
 RUN apt-get update && apt-get install -yq --no-install-recommends \
     build-essential \
@@ -12,8 +12,93 @@ RUN apt-get update && apt-get install -yq --no-install-recommends \
     apt-transport-https \
     wget \
     gnupg \
-    ffmpeg \
     webp
+
+# FFmpeg 9.1, compiled from the official release (pinned by checksum).
+# Why not apt: Debian trixie ships FFmpeg 7.1, which has no Apple ProRes RAW decoder. 8.x has
+# one, but it outputs un-linearized sensor data; only 9.0+ decodes ProRes RAW to linear light.
+# It installs to /usr/local (ffmpeg, ffprobe) and replaces the apt package: there is one FFmpeg
+# in this image. The -dev packages below are the external codecs/filters it is built with, and
+# they also bring the runtime libraries ffmpeg links to.
+# To upgrade: change FFMPEG_VERSION and FFMPEG_SHA256 (sha256 of ffmpeg-<version>.tar.xz from
+# https://ffmpeg.org/releases/).
+ARG FFMPEG_VERSION=9.1
+ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+RUN apt-get update && apt-get install -yq --no-install-recommends \
+    nasm \
+    pkg-config \
+    libx264-dev \
+    libx265-dev \
+    libvpx-dev \
+    libaom-dev \
+    libsvtav1enc-dev \
+    libdav1d-dev \
+    libwebp-dev \
+    libopenjp2-7-dev \
+    libmp3lame-dev \
+    libopus-dev \
+    libvorbis-dev \
+    libtheora-dev \
+    libsoxr-dev \
+    libfreetype-dev \
+    libfontconfig-dev \
+    libfribidi-dev \
+    libharfbuzz-dev \
+    libass-dev \
+    libzimg-dev \
+    libxml2-dev \
+    libgnutls28-dev && \
+    DIR=/tmp/ffmpeg && \
+    mkdir -p ${DIR} && \
+    cd ${DIR} && \
+    curl -fsSLO https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz && \
+    echo "${FFMPEG_SHA256}  ffmpeg-${FFMPEG_VERSION}.tar.xz" | sha256sum -c - && \
+    tar xJf ffmpeg-${FFMPEG_VERSION}.tar.xz && \
+    cd ffmpeg-${FFMPEG_VERSION} && \
+    ./configure --prefix=/usr/local \
+    --enable-gpl \
+    --enable-version3 \
+    --disable-debug \
+    --disable-doc \
+    --disable-ffplay \
+    --enable-gnutls \
+    --enable-libx264 \
+    --enable-libx265 \
+    --enable-libvpx \
+    --enable-libaom \
+    --enable-libsvtav1 \
+    --enable-libdav1d \
+    --enable-libwebp \
+    --enable-libopenjpeg \
+    --enable-libmp3lame \
+    --enable-libopus \
+    --enable-libvorbis \
+    --enable-libtheora \
+    --enable-libsoxr \
+    --enable-libfreetype \
+    --enable-libfontconfig \
+    --enable-libfribidi \
+    --enable-libharfbuzz \
+    --enable-libass \
+    --enable-libzimg \
+    --enable-libxml2 && \
+    make -j"$(nproc)" && \
+    make install && \
+    ldconfig && \
+    cd / && \
+    rm -rf ${DIR} && \
+    # fail the build, not a conversion, when the version or a codec the services rely on is missing
+    ffmpeg -hide_banner -version | head -1 | grep -F "ffmpeg version ${FFMPEG_VERSION} " && \
+    ffprobe -hide_banner -version | head -1 && \
+    for encoder in libx264 libx265 libvpx libvpx-vp9 libwebp prores_ks aac libmp3lame libopus; do \
+      ffmpeg -hide_banner -encoders | grep -qE "^ [A-Z.]{6} ${encoder} " || { echo "ERROR: ffmpeg encoder missing: ${encoder}" >&2; exit 1; }; \
+    done && \
+    for decoder in prores_raw prores h264 hevc vp9 libdav1d; do \
+      ffmpeg -hide_banner -decoders | grep -qE "^ [A-Z.]{6} ${decoder} " || { echo "ERROR: ffmpeg decoder missing: ${decoder}" >&2; exit 1; }; \
+    done && \
+    for filter in overlay scale zscale drawtext colorchannelmixer; do \
+      ffmpeg -hide_banner -filters | grep -qE "^ [A-Z.|]{2,3} +${filter} " || { echo "ERROR: ffmpeg filter missing: ${filter}" >&2; exit 1; }; \
+    done
 
 # Download and extract ImageMagick to a fixed directory name.
 # Pinned release from GitHub: imagemagick.org/archive no longer serves the
